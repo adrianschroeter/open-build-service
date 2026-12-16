@@ -146,8 +146,8 @@ sub check {
   return ('broken', 'patchinfo lacks category') unless $patchinfo->{'category'};
 
   my $ptype = 'local';
-  $ptype = 'binary' if ($proj->{'kind'} || '') eq 'maintenance_incident';
-  $ptype = 'binary' if $ctx->{'conf'}->{'buildflags:patchinfo-type-synced'};
+  $ptype = 'synced' if ($proj->{'kind'} || '') eq 'maintenance_incident';
+  $ptype = 'synced' if $ctx->{'conf'}->{'buildflags:patchinfo-type-synced'};
 
   my $broken;
   # find packages
@@ -287,7 +287,7 @@ sub check {
 	}
       }
       $enabled_seen = 1 unless $code eq 'disabled';
-      if ($ptype eq 'binary') {
+      if ($ptype eq 'synced') {
         # like aggregates
         my $d = "$agdst/$apackid";
         my @d = get_bins($d);
@@ -303,7 +303,7 @@ sub check {
           $rpms_seen = 1;
         }
         $metas{"$arch/$apackid"} = Digest::MD5::md5_hex($m);
-      } elsif ($ptype eq 'direct' || $ptype eq 'transitive' || $ptype eq 'local') {
+      } elsif ($ptype eq 'local') {
         my ($ameta) = split(' ', readstr("$agdst/:meta/$apackid", 1) || '', 2);
         if (!$ameta) {
           push @blocked, "$arch/$apackid";
@@ -491,10 +491,8 @@ sub build {
 
     if ($ptype eq 'local') {
       # always reuse old packages
-    } elsif ($ptype eq 'binary') {
+    } elsif ($ptype eq 'synced') {
       $mpackid = "$arch/$apackid";
-    } elsif ($ptype eq 'direct' || $ptype eq 'transitive') {
-      $mpackid = $apackid;
     } else {
       $broken = "illegal ptype";
       last;
@@ -506,7 +504,7 @@ sub build {
         delete $updateinfodata_tocopy{$tocopy};
       }
     }
-    if ($ptype ne 'binary' && $updateinfodata_tocopy{$tocopy} && (!defined($mpackid) || ($updateinfodata->{'metas'}->{$mpackid} || '') eq $ckmetas->{$mpackid})) {
+    if ($ptype ne 'synced' && $updateinfodata_tocopy{$tocopy} && (!defined($mpackid) || ($updateinfodata->{'metas'}->{$mpackid} || '') eq $ckmetas->{$mpackid})) {
       print "        reusing old packages for '$tocopy'\n";
       $from = "$gdst/$packid";
       @bins = grep {$updateinfodata->{'binaryorigins'}->{$_} eq $tocopy} keys(%{$updateinfodata->{'binaryorigins'}});
@@ -543,7 +541,7 @@ sub build {
     my $m = '';
     for my $bin (sort @bins) {
       if ($donebins{$bin}) {
-        if ($ptype eq 'binary') {
+        if ($ptype eq 'synced') {
           my @s = stat("$from/$bin");
           $m .= "$bin\0$s[9]/$s[7]/$s[1]\0" if @s;
         }
@@ -555,7 +553,7 @@ sub build {
       }
       my @s = stat("$jobdatadir/$bin");
       return ('broken', "$jobdatadir/$bin: stat failed") unless @s;
-      if ($ptype eq 'binary') {
+      if ($ptype eq 'synced') {
         # be extra careful with em, recalculate meta
         $m .= "$bin\0$s[9]/$s[7]/$s[1]\0" if @s;
       }
@@ -660,7 +658,7 @@ sub build {
         }
       }
     }
-    $metas{$mpackid} = Digest::MD5::md5_hex($m) if $ptype eq 'binary';
+    $metas{$mpackid} = Digest::MD5::md5_hex($m) if $ptype eq 'synced';
   }
 
   $broken ||= 'no binaries found' unless @upackages;
